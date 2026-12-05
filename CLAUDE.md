@@ -14,6 +14,8 @@ OpenCode configuration lives in `.opencode/` at the repo root. `.claude/` is git
 - `skills/opencode-automation-recommender/` — adapted from Anthropic's `claude-code-setup` plugin to OpenCode. Read-only; use it when re-auditing which automations the repo needs.
 - `agents/reviewer.md`, `agents/security-reviewer.md` — read-only subagents.
 - `commands/verify.md` — `/verify` runs the documented Rust/frontend checks.
+- `skills/chipanel-design/` — point d'entrée de l'audit UI/UX ; les sources et licences des skills design sont recensées dans `docs/design-skills-inventaire.md`. Certains skills tiers sont installés mais masqués par l'allowlist, et certains sont explicites uniquement (`disable-model-invocation`). Vérifier leurs scripts et prérequis avant exécution.
+- Astryx est une bibliothèque React. Pour ChiPanel Svelte, `astryx-svelte` adapte uniquement ses principes et patterns ; il n'installe ni ne porte la bibliothèque. Le CLI disponible peut répondre avec une version globale hors projet : ne pas confondre sa version avec une dépendance du frontend.
 
 Gotcha: a rule `{ "action": "skill", "resource": "*", "effect": "deny" }` hides every globally installed skill from the model; only the later `allow` rules remain visible. Last matching rule wins. Config reloads live — no restart needed.
 
