@@ -6,6 +6,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ChiPanel — homelab & Minecraft server management console. Rust/Axum backend + SvelteKit (Svelte 5) frontend, packaged into a single ~50MB distroless container and run via a rootless Podman Quadlet (`chipanel.container`) on the target host (user `chiserv`, UID 1000). There is no CI/registry — deployment is manual image build + transfer (see Commands).
 
+## OpenCode agent configuration (project scope)
+
+OpenCode configuration lives in `.opencode/` at the repo root. `.claude/` is gitignored and belongs to Claude Code; do not put project config there.
+
+- `opencode.jsonc` — skill permission rules and secret/lockfile guards. The skill catalog is deliberately reduced to an allowlist matching this project; a newly added skill stays hidden from the model until it is added to that list.
+- `skills/opencode-automation-recommender/` — adapted from Anthropic's `claude-code-setup` plugin to OpenCode. Read-only; use it when re-auditing which automations the repo needs.
+- `agents/reviewer.md`, `agents/security-reviewer.md` — read-only subagents.
+- `commands/verify.md` — `/verify` runs the documented Rust/frontend checks.
+
+Gotcha: a rule `{ "action": "skill", "resource": "*", "effect": "deny" }` hides every globally installed skill from the model; only the later `allow` rules remain visible. Last matching rule wins. Config reloads live — no restart needed.
+
 ## Commands
 
 **Backend** (from `backend/`):

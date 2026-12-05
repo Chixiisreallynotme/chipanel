@@ -1,0 +1,41 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // Skill catalog kept to what ChiPanel actually uses. Last matching rule wins.
+  "permissions": [
+    { "action": "skill", "resource": "*", "effect": "deny" },
+    { "action": "skill", "resource": "opencode-automation-recommender", "effect": "allow" },
+    { "action": "skill", "resource": "opencode", "effect": "allow" },
+    { "action": "skill", "resource": "find-skills", "effect": "allow" },
+    { "action": "skill", "resource": "codebase-memory", "effect": "allow" },
+    { "action": "skill", "resource": "backend-patterns", "effect": "allow" },
+    { "action": "skill", "resource": "api-design", "effect": "allow" },
+    { "action": "skill", "resource": "rust-patterns", "effect": "allow" },
+    { "action": "skill", "resource": "rust-testing", "effect": "allow" },
+    { "action": "skill", "resource": "frontend-patterns", "effect": "allow" },
+    { "action": "skill", "resource": "antislop", "effect": "allow" },
+    { "action": "skill", "resource": "antislop-ui", "effect": "allow" },
+    { "action": "skill", "resource": "antislop-layoutmobile", "effect": "allow" },
+    { "action": "skill", "resource": "antislop-human", "effect": "allow" },
+    { "action": "skill", "resource": "design-taste-frontend", "effect": "allow" },
+    { "action": "skill", "resource": "visual-qa", "effect": "allow" },
+    { "action": "skill", "resource": "diagnose", "effect": "allow" },
+    { "action": "skill", "resource": "systematic-debugging", "effect": "allow" },
+    { "action": "skill", "resource": "verification-before-completion", "effect": "allow" },
+    { "action": "skill", "resource": "ponytail", "effect": "allow" },
+    { "action": "skill", "resource": "ponytail-review", "effect": "allow" },
+    { "action": "skill", "resource": "security-review", "effect": "allow" },
+    { "action": "skill", "resource": "docker-patterns", "effect": "allow" },
+    { "action": "skill", "resource": "deployment-patterns", "effect": "allow" },
+    { "action": "skill", "resource": "error-handling", "effect": "allow" },
+    { "action": "skill", "resource": "terminal-ops", "effect": "allow" },
+
+    // Secrets and lockfiles: never edited by an agent.
+    { "action": "edit", "resource": ".env", "effect": "deny" },
+    { "action": "edit", "resource": ".env.*", "effect": "deny" },
+    { "action": "edit", "resource": "chipanel.container", "effect": "deny" },
+    { "action": "edit", "resource": "*.pem", "effect": "deny" },
+    { "action": "edit", "resource": "*.key", "effect": "deny" },
+    { "action": "edit", "resource": "Cargo.lock", "effect": "deny" },
+    { "action": "edit", "resource": "frontend/package-lock.json", "effect": "deny" }
+  ]
+}
