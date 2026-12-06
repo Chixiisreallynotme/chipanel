@@ -35,7 +35,15 @@ pub struct McLogsResponse {
     pub error: Option<String>,
 }
 
-/// Uploads log content to mclo.gs API v1 with automatic redaction of IPs and sensitive tokens.
+fn truncate_log_content(content: &str, max_bytes: usize) -> &str {
+    let mut end = content.len().min(max_bytes);
+    while !content.is_char_boundary(end) {
+        end -= 1;
+    }
+    &content[..end]
+}
+
+/// Uploads log content to mclo.gs API v1 without redacting sensitive data.
 pub async fn upload_mclogs_handler(
     _admin: RequireAdmin,
     Json(payload): Json<McLogsUploadRequest>,
@@ -45,11 +53,7 @@ pub async fn upload_mclogs_handler(
     }
 
     // Limit log payload to 10MB as required by mclo.gs API
-    let content_to_send = if payload.content.len() > 10 * 1024 * 1024 {
-        &payload.content[..10 * 1024 * 1024]
-    } else {
-        &payload.content
-    };
+    let content_to_send = truncate_log_content(&payload.content, 10 * 1024 * 1024);
 
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(15))
@@ -95,6 +99,19 @@ pub async fn upload_mclogs_handler(
                 err
             )))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::truncate_log_content;
+
+    #[test]
+    fn truncation_preserves_utf8_boundaries() {
+        assert_eq!(truncate_log_content("abéz", 3), "ab");
+        assert_eq!(truncate_log_content("abéz", 4), "abé");
+        assert_eq!(truncate_log_content("abéz", 10), "abéz");
+        assert_eq!(truncate_log_content("é", 0), "");
     }
 }
 
