@@ -9,6 +9,7 @@
 	let inputEl = $state(/** @type {HTMLInputElement | null} */ (null));
 	let logsContainer = $state(/** @type {HTMLDivElement | null} */ (null));
 	let commandInput = $state('');
+	let commandError = $state(false);
 	let activeFilter = $state('ALL'); // 'ALL' | 'INFO' | 'WARN' | 'ERROR' | 'RCON'
 	let autoScroll = $state(true);
 	let isExporting = $state(false);
@@ -135,7 +136,11 @@
 		if (!cmd) return;
 
 		const cleanCmd = cmd.startsWith('/') ? cmd.slice(1) : cmd;
-		wsStore.sendCommand(cleanCmd);
+		if (!wsStore.sendCommand(cleanCmd)) {
+			commandError = true;
+			return;
+		}
+		commandError = false;
 
 		if (commandHistory[commandHistory.length - 1] !== cmd) {
 			commandHistory = [...commandHistory, cmd].slice(-50);
@@ -154,7 +159,7 @@
 		exportSuccess = false;
 
 		try {
-			// Gather last 500 lines and clean sensitive tokens
+			// Gather last 500 lines
 			const logText = wsStore.consoleLogs
 				.slice(-500)
 				.map((l) => `[${l.timestamp.slice(11, 19)}] [${l.level.toUpperCase()}] ${l.message}`)
@@ -250,7 +255,8 @@
 					class="btn btn-ghost btn-sm quake-export-btn {exportSuccess ? 'export-success' : ''}"
 					onclick={exportMclogs}
 					disabled={isExporting || wsStore.consoleLogs.length === 0}
-					title="Exporter et anonymiser les logs sur mclo.gs"
+					title="Exporter les logs vers mclo.gs"
+					aria-describedby="quake-export-warning"
 				>
 					{#if exportSuccess}
 						<Check size={13} class="text-green" />
@@ -272,6 +278,10 @@
 				</button>
 			</div>
 		</header>
+
+		<p id="quake-export-warning" class="quake-export-warning">
+			mclo.gs est un service externe. Les logs envoyés ne sont pas anonymisés et peuvent contenir des données sensibles.
+		</p>
 
 		<!-- Log Output Window -->
 		<div
@@ -321,6 +331,9 @@
 				<span>Exécuter</span>
 			</button>
 		</form>
+		{#if commandError}
+			<p class="quake-command-error" role="alert">Commande non envoyée. Vérifiez la connexion puis réessayez.</p>
+		{/if}
 	</div>
 </aside>
 
@@ -426,6 +439,15 @@
 	.export-success {
 		color: var(--accent-green-text) !important;
 		background-color: var(--accent-green-bg) !important;
+	}
+
+	.quake-export-warning,
+	.quake-command-error {
+		margin: 0;
+		padding: var(--space-2) var(--space-4);
+		background: var(--bg-surface);
+		color: var(--text-primary);
+		font-size: var(--font-size-sm);
 	}
 
 	/* Logs Stream Area */

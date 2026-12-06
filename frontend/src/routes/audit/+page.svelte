@@ -156,7 +156,7 @@
 	// Computed KPIs
 	let successCount = $derived(events.filter((e) => e.status === 'SUCCESS').length);
 	let failedCount = $derived(events.filter((e) => e.status === 'FAILED').length);
-	let successRate = $derived(events.length > 0 ? Math.round((successCount / events.length) * 100) : 100);
+	let successRate = $derived(events.length > 0 ? Math.round((successCount / events.length) * 100) : null);
 </script>
 
 <svelte:head>
@@ -190,7 +190,7 @@
 		<KpiCard label="Événements Enregistrés" value={String(totalCount)}>
 			{#snippet icon()}<FileText size={22} />{/snippet}
 		</KpiCard>
-		<KpiCard label="Taux de Succès" value={`${successRate}%`} tone="success">
+		<KpiCard label="Taux de Succès" value={successRate === null ? 'Non disponible' : `${successRate}%`} tone={successRate === null ? 'info' : 'success'}>
 			{#snippet icon()}<ShieldCheck size={22} />{/snippet}
 		</KpiCard>
 		<KpiCard label="Échecs / Alertes" value={String(failedCount)} tone={failedCount > 0 ? 'danger' : 'info'}>

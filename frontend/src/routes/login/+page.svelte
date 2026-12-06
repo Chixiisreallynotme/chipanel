@@ -264,9 +264,9 @@
 
 	.password-toggle {
 		position: absolute;
-		right: var(--space-2);
-		width: 32px;
-		height: 32px;
+		right: 0;
+		width: 44px;
+		height: 44px;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;

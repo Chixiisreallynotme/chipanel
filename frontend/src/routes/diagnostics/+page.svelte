@@ -26,14 +26,7 @@
 		X
 	} from '$lib/icons.js';
 
-	let health = $state({
-		score: 100,
-		status: 'EXCELLENT',
-		total_crashes_detected: 0,
-		last_crash_timestamp: null,
-		issues: [],
-		recommendations: []
-	});
+	let health = $state(null);
 
 	let autotune = $state(null);
 	let crashes = $state([]);
@@ -56,7 +49,7 @@
 				apiGet('/api/diagnostics/crashes').catch(() => [])
 			]);
 
-			if (healthRes) health = healthRes;
+			health = healthRes;
 			if (autotuneRes) autotune = autotuneRes;
 			if (crashesRes) crashes = crashesRes;
 		} catch (err) {
@@ -136,6 +129,11 @@
 	<!-- Health Score & Status Summary -->
 	<div class="health-grid">
 		<div class="card health-card">
+			{#if loading}
+				<p>Chargement du diagnostic de santé...</p>
+			{:else if !health}
+				<p>Diagnostic de santé indisponible. Réessayez avec Actualiser.</p>
+			{:else}
 			<div class="health-gauge">
 				<div class="score-circle {health.score >= 80 ? 'score-good' : health.score >= 50 ? 'score-warn' : 'score-bad'}">
 					<span class="score-num font-mono">{health.score}</span>
@@ -171,6 +169,7 @@
 					</div>
 				{/if}
 			</div>
+			{/if}
 		</div>
 
 		<!-- Auto-Tuner Quick Summary Card -->
