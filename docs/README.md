@@ -11,6 +11,12 @@ Bienvenue dans la documentation officielle de **ChiPanel**, la console de gestio
 
 ---
 
+## 🔎 Recherche & Benchmark
+
+- [`recherche-optimisation-2026-12.md`](file:///home/chixi/Documents/Projects%20/chiserv/chipanel/docs/recherche-optimisation-2026-12.md) : dossier de recherche approfondi (GitHub, Reddit, X, docs Paper/Mojang/OpenJDK, crates.io), audit statique de la télémétrie et de l'autotune, benchmarks panels, MSMP, JVM 26.3, cgroups v2, MCP et spécialisations Rust.
+
+---
+
 ## 📚 Guides & Spécifications Techniques
 
 - [`onboarding-spec.md`](file:///home/chixi/Documents/Projects%20/chiserv/chipanel/docs/onboarding-spec.md) : Spécification détaillée de l'onboarding 1-Click débutant, jauge RAM assistée, Dual-Mode UX (`Alt+M`) et architecture desktop.
