@@ -589,10 +589,11 @@ Erreurs typées, `request_id`, audit, rate limit, body limit.
 | Middleware | `tower-http` | 0.7.1 |
 | WebSocket | `tokio-tungstenite` | 0.30 |
 | TLS | `rustls` | dernière |
-| MSMP | `mcsmp-rs` / `mc-rpc` | 0.1 / 0.2 |
-| NBT | `simdnbt` | 0.10 |
-| Anvil | `mca`, `fastanvil` | 2.1.2, 0.32 |
-| Bots | `azalea-protocol` | 0.16 |
+| MSMP | `mcsmp-rs` (stable, Apache-2.0) | 0.1 |
+| NBT | `fastnbt` (déjà utilisé) | 2.6.3 |
+| Anvil | `mca` (LZ4/écriture), `fastanvil` (streaming) | 2.1.2, 0.32 |
+| SLP | `craftping` | 0.8 |
+| Bots | `azalea` (nightly, **binaire de bench séparé**) | 0.16 |
 | SQLite | `rusqlite` | 0.43 |
 | Config | `toml_edit`, `yaml_edit`, `serde_yml` | dernières |
 | Système | `rustix` | 1.1.6 |
@@ -605,6 +606,8 @@ Erreurs typées, `request_id`, audit, rate limit, body limit.
 | Profiling | `pprof`, `console-subscriber` | 0.15, 0.5 |
 | Watch | `notify` | 9.0 |
 | Tests | `cargo-nextest`, `insta`, `proptest`, `cargo-mutants` | dernières |
+
+> **Contrainte vérifiée (6 déc. 2026) :** `simdnbt` et `azalea-protocol` sont **nightly-only** (`#![feature(portable_simd)]`, `#![feature(error_generic_member_access)]`). Le build ChiPanel utilise `rust:bookworm` stable : ne pas les mettre dans le binaire du panel. `azalea` doit vivre dans un binaire `chipanel-bench` séparé, en nightly. `mc-rpc` dépend de `pale` (licence non-standard, non testé) : éviter.
 
 ### 9.2 Patterns
 
@@ -819,7 +822,7 @@ Le panel doit exposer des outils **scopés**, **audités**, avec **confirmation*
 - [Azalea](https://github.com/azalea-rs/azalea)
 - [PicoLimbo](https://github.com/Quozul/PicoLimbo)
 - [MinedMap](https://github.com/neocturne/MinedMap)
-- [bluemap-rs](https://github.com/Hexay/bluemap-rs)
+- [bluemap-rs](https://github.com/Hexay/bluemap-rs) — **beta, 2 ★** : à surveiller, pas à retenir par défaut.
 - [simdnbt](https://github.com/azalea-rs/simdnbt)
 - [fastanvil](https://github.com/owengage/fastnbt)
 - [mca](https://crates.io/crates/mca)
@@ -873,6 +876,20 @@ Paper et Purpur partagent le même adaptateur `PaperFamilyAdapter`. Fabric et Ne
 - **Panel** : RSS < 25 Mo, pas de dépendance lourde, SQLite batché, télémétrie adaptative.
 - **CPU** : le single-thread N100 est le facteur limitant ; Folia/Pumpkin ne compensent pas toujours.
 
+**Faits N100 à afficher dans le doctor :**
+
+| Fait | Conséquence |
+| :--- | :--- |
+| 4 cœurs / 4 threads, 6 W TDP, Gracemont | Pas d'hyperthreading ; le tick principal est le plafond. |
+| Single-channel, 38,4 Go/s max, DDR5-4800 | La bande mémoire est un goulot ; DDR4-3200 est plus limitant. |
+| 16 Go max officiel | 8 Go est le minimum viable ; 16 Go est le meilleur upgrade pour les modpacks. |
+| AVX2 / FMA / BMI2, x86-64-v3 | Build official `v2` ; variante `v3` possible. |
+| PassMark ~5 300 multi / ~1 880 single | Paper 19–20 TPS avec 8–10 joueurs ; 4–6 joueurs avec 100–150 mods. |
+| PL1/PL2 souvent 6–10 W sur mini-PC | Vérifier le BIOS/refroidissement ; sinon throttling. |
+| NVMe recommandé | Les saves/chunk loads sur SATA/HDD se sentent. |
+
+**Hardware honesty :** si l'utilisateur est limité par 8 Go ou par le single-thread, le panel doit le dire et proposer un upgrade (16 Go, NVMe, CPU plus rapide) au lieu de promettre qu'un flag va compenser.
+
 ### 16.3 Ce que le dry-run impose
 
 - Chaque règle a un `risk` et un `requires_restart`.
@@ -891,3 +908,20 @@ Paper et Purpur partagent le même adaptateur `PaperFamilyAdapter`. Fabric et Ne
 6. **Dry-run/apply/rollback** : config diff, backup, health check.
 
 Critère de sortie : sur un N100/8 Go, le panel propose un preset Paper, montre le diff, applique avec backup, vérifie le serveur, et rollback si le health check échoue.
+
+### 16.5 Corrections vérifiées — écosystème Rust (6 déc. 2026)
+
+| Affirmation initiale | Réalité | Décision |
+| :--- | :--- | :--- |
+| `simdnbt` pour le NBT | **nightly-only** (`portable_simd`) | Garder `fastnbt` stable. |
+| `azalea-protocol` pour le SLP | **nightly-only** + 20 sous-crates | Binaire de bench séparé, jamais dans le panel. |
+| `Valence` pour 26.3 | Cible **1.20.1**, push juin 2026 | Ne pas l'utiliser. |
+| `FerrumC` | **non maintenu**, 1.21.8 | Ne pas l'utiliser. |
+| `mc-rpc` pour MSMP | dépend de `pale`, licence non-standard, non testé | Utiliser `mcsmp-rs` 0.1. |
+| `mca` pour tout Anvil | charge le `.mca` entier en RAM | `fastanvil` streaming pour la validation ; `mca` pour LZ4/écriture ciblée. |
+| `mca` par défaut | active `rayon` | `default-features = false`. |
+| `tokio-tungstenite` | déclaré mais **inutilisé** | Supprimer ou bump vers 0.30. |
+| `panic = "abort"` + parseurs | un panic sur une région corrompue tue le panel | Jobs de scan dans un sous-processus `chipanel-scan` ou passer à `unwind`. |
+| `bluemap-rs` | beta, 2 ★ | Ne pas retenir ; MinedMap. |
+| `Pumpkin` sans RCON | RCON existe en docs mais pas listé README | Détecter les capacités, ne pas supposer. |
+| Aikar partout | Paper’s script generator dit « no flags first » | Mesurer GC ; flags Fill v3 pour 26.3, Aikar si GC problems. |
