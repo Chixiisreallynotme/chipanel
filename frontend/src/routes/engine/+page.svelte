@@ -205,7 +205,7 @@
 	const SWITCH_ERRORS = {
 		400: 'Version ou moteur refusé : vérifiez la compatibilité.',
 		403: "Accès refusé : cette action est réservée à l'administrateur.",
-		500: "Erreur interne du serveur : le moteur n'a pas été modifié."
+		500: "Erreur interne du serveur : la configuration ou l'état du serveur ont pu changer. Vérifiez-les avant de réessayer."
 	};
 
 	async function confirmEngineSwitch() {
