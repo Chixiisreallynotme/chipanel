@@ -14,6 +14,7 @@ Bienvenue dans la documentation officielle de **ChiPanel**, la console de gestio
 ## 🔎 Recherche & Benchmark
 
 - [`recherche-optimisation-2026-12.md`](file:///home/chixi/Documents/Projects%20/chiserv/chipanel/docs/recherche-optimisation-2026-12.md) : dossier de recherche approfondi (GitHub, Reddit, X, docs Paper/Mojang/OpenJDK, crates.io), audit statique de la télémétrie et de l'autotune, benchmarks panels, MSMP, JVM 26.3, cgroups v2, MCP et spécialisations Rust.
+- [`blueprint-panel-optimisation-minecraft.md`](file:///home/chixi/Documents/Projects%20/chiserv/chipanel/docs/blueprint-panel-optimisation-minecraft.md) : blueprint d'ingénierie pour le panel d'optimisation Minecraft (architecture, moteur de règles, catalogue de configuration, mesure, apply/rollback, UI, sécurité, outillage Rust et roadmap).
 
 ---
 
