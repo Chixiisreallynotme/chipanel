@@ -841,11 +841,53 @@ Le panel doit exposer des outils **scopés**, **audités**, avec **confirmation*
 
 ---
 
-## 16. Décisions à prendre avant l'implémentation
+## 16. Décisions verrouillées (6 décembre 2026)
 
-1. **Matériel cible prioritaire** : N100/8 Go, Ryzen/32 Go, ARM/Raspberry Pi ?
-2. **Engine par défaut** : Paper/Purpur 26.3, Fabric, NeoForge ?
-3. **Périmètre MVP** : Paper mono-serveur, ou multi-engine dès le départ ?
-4. **Auto-apply** : manuel uniquement, ou automatique pour les règles `low` risk ?
-5. **Desktop** : web d'abord, Tauri ensuite ?
-6. **Benchmark public** : publier les scripts et résultats, ou garder interne ?
+| Décision | Choix | Conséquence |
+| :--- | :--- | :--- |
+| Matériel cible | **N100 / 8 Go** | Budget mémoire serré, G1GC, view 7–8 / sim 4–5, lazymc, pas de ZGC. |
+| Engine | **Multi-engine dès le départ** | Architecture `EngineAdapter` + capability matrix ; pas 8 implémentations complètes. |
+| Automatisation | **Manuel + dry-run** | Chaque changement est prévisualisé, backupé, appliqué, vérifié, rollbackable. |
+
+### 16.1 Ce que « multi-engine » veut dire concrètement
+
+Le MVP doit être **multi-engine par l'architecture**, pas par la promesse marketing.
+
+| Niveau | Engines | Support |
+| :--- | :--- | :--- |
+| **Certifié** | Paper, Purpur, Fabric, NeoForge | Détection, version, Java, config, apply/rollback, doctor. |
+| **Preview** | Folia, Vanilla, Spigot, Quilt, Forge, Mohist, Arclight | Détection + lecture + avertissements ; pas de promesse d'optimisation. |
+| **Lab** | Pumpkin, PicoLimbo | Monitoring, RCON/MSMP, démarrage ; pas de tuning par défaut. |
+
+Paper et Purpur partagent le même adaptateur `PaperFamilyAdapter`. Fabric et NeoForge partagent la détection de mods mais pas les launch scripts. Folia est un cas séparé (threading régional, plugins compatibles). Pumpkin est un cas séparé (pas de JVM, WASM, MSMP).
+
+### 16.2 Ce que N100 / 8 Go impose
+
+- **Budget** : 8 Go − OS/panel/page cache (1,5–2 Go) → heap Paper **5,5–6 Go** ; modpack **5–5,5 Go**.
+- **GC** : G1GC uniquement ; pas de ZGC.
+- **Vue/sim** : 7–8 / 4–5 en survie ; 6–7 / 3–4 en low-ram.
+- **Chunks** : `max-auto-save-chunks-per-tick` 8–12 ; `region-file-compression=lz4`.
+- **Anti-xray** : mode 1 uniquement, ou désactivé.
+- **Threads** : laisser `chunk-system.*-threads = -1` ; ne pas forcer.
+- **Hibernation** : lazymc ou `pause-when-empty` ; PicoLimbo + Velocity seulement si lobby nécessaire.
+- **Panel** : RSS < 25 Mo, pas de dépendance lourde, SQLite batché, télémétrie adaptative.
+- **CPU** : le single-thread N100 est le facteur limitant ; Folia/Pumpkin ne compensent pas toujours.
+
+### 16.3 Ce que le dry-run impose
+
+- Chaque règle a un `risk` et un `requires_restart`.
+- `apply` exige : preflight, backup, diff, confirmation, health check.
+- `rollback` automatique si le health check échoue.
+- Audit de chaque changement : acteur, règle, avant/après, raison, evidence.
+- Aucune règle `high`/`critical` sans confirmation explicite.
+
+### 16.4 Première tranche technique
+
+1. **Environnement Linux** : le backend compile sur Linux, pas sur Windows (`std::os::unix`, `UnixStream`, `statvfs`). Développer dans WSL/Podman ou une VM Linux.
+2. **`chipanel-probe`** : `/proc`, cgroup v2, PSI, CPU, disque ; tests avec fixtures.
+3. **Autotune réel** : heap depuis `memory.max`, réserves, presets N100.
+4. **`EngineAdapter`** : trait + Paper/Purpur + Fabric/NeoForge + capability matrix.
+5. **Rule catalog** : schéma TOML/JSON + règles Paper/Fabric.
+6. **Dry-run/apply/rollback** : config diff, backup, health check.
+
+Critère de sortie : sur un N100/8 Go, le panel propose un preset Paper, montre le diff, applique avec backup, vérifie le serveur, et rollback si le health check échoue.
