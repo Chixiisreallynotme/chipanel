@@ -15,6 +15,17 @@ Avant d'écrire ou modifier la moindre ligne dans `chipanel/` :
 
 ---
 
+## Priorité actuelle : interface desktop
+
+Jusqu'à nouvelle instruction du propriétaire, les travaux UI/UX privilégient exclusivement les usages sur ordinateur : conception, audits, corrections et vérifications portent sur le desktop.
+
+- Les travaux dédiés au mobile, au tactile et aux petits écrans sont reportés ; ne pas leur attribuer de temps ou de sous-agent par défaut.
+- Préserver les fonctionnalités et styles mobiles existants : cette priorité n'autorise pas leur suppression ni une dégradation volontaire.
+- Une vérification mobile non réalisée reste une limite à signaler ; ne pas déclarer la compatibilité mobile validée sans preuve. Les résultats historiques et critères mobiles des autres documents ne constituent pas une validation des changements actuels.
+- L'accessibilité desktop, notamment la navigation clavier, le focus et les contrastes, reste obligatoire.
+
+---
+
 ## Comment on travaille ensemble
 
 Mon « fais X » est souvent un point de départ, pas une spec complète. Avant de coder, cerne le **résultat que je vise** et reformule ce que tu as compris — ça évite de produire quelque chose à côté et de devoir tout reprendre.
