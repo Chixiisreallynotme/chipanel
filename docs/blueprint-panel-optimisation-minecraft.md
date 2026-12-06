@@ -6,6 +6,16 @@
 > **Documents liés :** [`recherche-optimisation-2026-12.md`](recherche-optimisation-2026-12.md), [`ROADMAP_STRATEGIQUE_CHIPANEL.md`](ROADMAP_STRATEGIQUE_CHIPANEL.md), [`design.md`](../design.md)
 > **Objectif :** construire le panel qui configure le serveur Minecraft le plus **adapté** à un matériel et à une charge donnés — pas un preset magique universel.
 
+> **Corrections critiques (6 décembre 2026)** — voir [`recherche-approfondie-2026-12.md`](recherche-approfondie-2026-12.md) :
+> - N100/8 Go : **heap Paper 5 Go** (5,5 Go max), pas 5,5–6 Go ; `worker-threads=2`, `io-threads=1`, `max-auto-save-chunks-per-tick=8`.
+> - Paper 26.3 : flags Fill v3 exacts, **pas** `ParallelRefProcEnabled`, `G1HeapWastePercent=5`, `MaxGCPauseMillis=200` (flags 26.2).
+> - `chunk-system.io-threads: -1` = **1 thread**, pas « auto ».
+> - `sync-chunk-writes` est **ignoré** par Paper ; `merge-radius.item` défaut **0,5** (exp **-1**).
+> - Paper inclut **Moonrise** ; ModernFix n'a **pas** de build 26.3.
+> - `spark` donne p50/p95, **pas p99** ; p99 via JMX/agent.
+> - `simdnbt` et `azalea-protocol` sont **nightly-only** ; `mcsmp-rs` est le client MSMP retenu.
+> - La télémétrie et la sécurité sont des **gates bloquants**, pas des phases optionnelles.
+
 ---
 
 ## 0. Cadrage : « le plus optimisé » n'est pas un état, c'est une boucle
@@ -299,7 +309,7 @@ Ne jamais appliquer 10 changements d'un coup : impossible d'attribuer le gain ou
 | `view-distance` | 10 | 7–10 | RAM, réseau | Faible |
 | `simulation-distance` | 10 | 4–6 | CPU (IA, hoppers, farms) | Farms lointaines |
 | `network-compression-threshold` | 256 | 256, ou `-1` en loopback | CPU/réseau | Bande passante |
-| `sync-chunk-writes` | true | false (Paper le force) | Freezes d'écriture | Perte en crash brutal |
+| `sync-chunk-writes` | true | **laisser true** (Paper ignore la clé) | Aucun effet sur Paper | Croire à un gain inexistant |
 | `region-file-compression` | deflate | `lz4` | CPU de save/load | Disque plus gros |
 | `pause-when-empty-seconds` | -1 | 60 si plugins compatibles | CPU idle | RAM conservée |
 | `entity-broadcast-range-percentage` | 100 | 80–100 | Réseau/CPU | Entités moins visibles |
@@ -310,14 +320,16 @@ Ne jamais appliquer 10 changements d'un coup : impossible d'attribuer le gain ou
 | `use-native-transport` | true | true | Réseau Linux | Faible |
 | `online-mode` | true | true, sauf proxy | Sécurité | Cracked/Geyser |
 | `enforce-secure-profile` | true | false seulement si Geyser/proxy | Compatibilité | Sécurité chat |
+| `white-list` | **true** (26.3) | true + owner ajouté avant ouverture | Accès | Serveur neuf = personne ne peut joindre |
+| `accepts-transfers` | false | false (true si PicoLimbo) | Transferts | Ouvre les transferts entrants |
 | `status-heartbeat-interval` | 0 | 5–10 avec MSMP | Fraîcheur état | Trafic |
 
 ### 4.3 `paper-global.yml`
 
 | Clé | Défaut | Recommandation | Pourquoi |
 | :--- | :--- | :--- | :--- |
-| `chunk-system.io-threads` | -1 | -1 (auto) | Ne pas surcharger un petit hôte. |
-| `chunk-system.worker-threads` | -1 | -1 (auto) | Auto ; ne pas forcer sans benchmark. |
+| `chunk-system.io-threads` | -1 | **1** sur N100 (`-1` = 1 thread, pas auto) | I/O chunks. |
+| `chunk-system.worker-threads` | -1 | **2** sur N100 (auto = moitié des cœurs physiques) | Génération parallèle. |
 | `chunk-loading-basic.player-max-chunk-load-rate` | 100 | 100–200 | Éviter les rafales. |
 | `chunk-loading-basic.player-max-chunk-send-rate` | 75 | 75–150 | Réseau. |
 | `misc.catchup-ticks` | default (5) | 0–2 | Moins de rattrapage après spike. |
@@ -359,8 +371,8 @@ Ne jamais appliquer 10 changements d'un coup : impossible d'attribuer le gain ou
 | `entity-activation-range.animals` | 32 | 16–24 | Farms lointaines. |
 | `entity-activation-range.monsters` | 32 | 24–32 | IA. |
 | `entity-activation-range.misc` | 16 | 8–12 | Divers. |
-| `merge-radius.item` | 2.5 | 3–4 | Visuel. |
-| `merge-radius.exp` | 3.0 | 4–6 | Visuel. |
+| `merge-radius.item` | **0.5** | 0.5 par défaut ; 2–4 seulement si items lag | Visuel/farms. |
+| `merge-radius.exp` | **-1** | -1 par défaut ; 2–6 seulement si orbes lag | XP farms. |
 | `max-entity-collisions` | 8 | 4–8 | Comportement. |
 | `item-despawn-rate` | 6000 | 3000–6000 | Farms. |
 | `arrow-despawn-rate` | 1200 | 600–1200 | Projectiles. |
@@ -399,25 +411,26 @@ Ne jamais appliquer 10 changements d'un coup : impossible d'attribuer le gain ou
 | Lithium | Oui | AI, collisions, ticking | Faible |
 | FerriteCore | Oui | Mémoire | Faible |
 | Krypton | Oui | Réseau | Faible |
-| VMP | Oui | Hauts joueurs | Alpha |
-| C2ME | 26.4 snapshots | Chunks parallèles | Alpha, incompatible Moonrise |
-| ScalableLux | Oui | Lumière | Faible |
-| ModernFix | 26.1.2 max | Startup/mémoire | Vérifier version |
+| VMP | Alpha | Hauts joueurs | **Non certifié** |
+| Moonrise | 1.2.2 | Chunks/entités | **Inclus dans Paper** ; Fabric/NeoForge. |
+| C2ME | Alpha | Chunks parallèles | Alpha, incompatible Moonrise |
+| ScalableLux | Alpha | Lumière | Alpha, incompatible Moonrise |
+| ModernFix | **Non** (max 26.1.2) | Startup/mémoire | **Ne pas installer sur 26.3** |
 | Spark | Oui | Profiler | Faible |
 | Chunky | Oui | Pregen | Faible |
 
-**Paper a intégré/synchronisé le chunk system Moonrise** (PR #14367). Ne pas installer le mod Moonrise sur Paper. Sur Fabric, Moonrise ou C2ME, jamais les deux.
+**Paper a intégré/synchronisé le chunk system Moonrise** (PR #14367). Ne pas installer le mod Moonrise sur Paper. Sur Fabric/NeoForge, Moonrise XOR C2ME ; ScalableLux est incompatible avec Moonrise.
 
 ### 4.9 Hibernation
 
 | Mode | RAM | Réveil | Limite |
 | :--- | :--- | :--- | :--- |
-| `lazymc` | Très élevée | Démarrage complet | Geyser/Bedrock non supporté |
-| `pause-when-empty-seconds` | Faible | Instantané | Plugins |
-| `disable-world-ticking-when-empty` | Faible | Instantané | Plugins |
-| `mc-router` | Élevée | ~60 s | Multi-serveurs |
-| PicoLimbo + Velocity/Gate | Élevée | Démarrage backend | Transfert via proxy obligatoire |
-| `idle-less` | Maximale | Boot machine | Homelab |
+| `lazymc` | Très élevée | 20–60 s | Geyser/Bedrock non supporté ; ~3–5 Mo, pas 3 Ko |
+| `pause-when-empty-seconds` | Faible | Instantané | JVM/plugins restent vivants |
+| `disable-world-ticking-when-empty` | Faible | Instantané | Non supporté ; par monde |
+| `mc-router` | Élevée | ~60 s | Multi-serveurs ; client Java timeout ~30 s |
+| PicoLimbo + Velocity | Élevée | Démarrage backend | Transfert via **Velocity/Bungee** ; Gate non documenté |
+| `idle-less` | Maximale | Boot machine | **Repo 404 ; proxy HTTP + WoL, pas Minecraft** |
 
 ---
 
@@ -467,6 +480,8 @@ Ne jamais appliquer 10 changements d'un coup : impossible d'attribuer le gain ou
 | Confidentialité | `/spark profiler stop --save-to-file` |
 
 Le panel doit lancer Spark en tâche de fond, suivre le statut, stocker le lien et **ne pas bloquer une requête HTTP pendant 300 s**.
+
+**Attention :** spark fournit p50/p95, **pas p99**. Le p99 doit venir de JMX `tickTimes`, de JFR ou d'un agent in-process ; ne pas déduire un p99 d'une moyenne 2 s.
 
 ---
 
@@ -536,6 +551,8 @@ MSMP permet de changer **certains** réglages à chaud (`view-distance`, `simula
 | **Config** | CodeMirror, diff Myers, commentaires préservés. |
 | **Backups** | Santé, restauration test, rétention, S3. |
 | **Wake** | Mode d'hibernation, RAM/énergie/latence. |
+
+**Navigation recommandée :** ne pas créer 5 entrées top-level. Regrouper **Optimize / What-if / Experiments / Timeline** dans un seul espace « Optimiser » à onglets ; **Doctor** reste une page de santé séparée. Une question par page, URLs profondes partageables.
 
 ### 7.2 Dual mode
 
@@ -670,6 +687,18 @@ Erreurs typées, `request_id`, audit, rate limit, body limit.
 
 ## 11. Sécurité
 
+### 11.0 Findings bloquants (audit 6 déc. 2026)
+
+| # | Finding | Correctif |
+| :-- | :--- | :--- |
+| **C-01** | Clés S3/MinIO lisibles par un `viewer` (`GET /api/backups/settings`) | `RequireAdmin`, `SecretString`, `skip_serializing`, credential systemd. |
+| **C-02** | Upload mclo.gs **sans expurgation** alors que l'UI/la doc promettent l'inverse | `redact_logs()` avant envoi, tests, ou retirer la fonctionnalité. |
+| **C-03** | Socket Podman + bus D-Bus + `systemd/private` = contrôle utilisateur hôte ; `:ro` ne protège pas un socket | Helper à verbes fixes, retirer les mounts, documenter le risque. |
+| **H-01** | Webhooks : secrets lisibles + SSRF | Admin-only, HTTPS, refus loopback/privé/link-local, no redirect. |
+| **H-03/H-04** | Zip bombs, symlinks/TOCTOU | `MAX_UNCOMPRESSED_BYTES`, `cap-std`/`openat2`, `O_NOFOLLOW`. |
+
+Détail complet : [`recherche-approfondie-2026-12.md`](recherche-approfondie-2026-12.md) §4.
+
 ### 11.1 Surface
 
 - Auth Argon2id + JWT HS256 + rate limit.
@@ -709,7 +738,8 @@ Le panel doit exposer des outils **scopés**, **audités**, avec **confirmation*
 
 | Métrique | Cible |
 | :--- | :--- |
-| RSS idle | < 25 Mo |
+| RSS idle | < 25 Mo (mesuré) |
+| RSS peak (login Argon2, upload, diff) | documenté séparément ; Argon2 = 64 Mo/hash |
 | CPU idle | < 1 % |
 | API p95 | < 5 ms à 100 VUs |
 | WebSocket | 2 s actif, 30 s idle |
@@ -858,20 +888,21 @@ Le MVP doit être **multi-engine par l'architecture**, pas par la promesse marke
 
 | Niveau | Engines | Support |
 | :--- | :--- | :--- |
-| **Certifié** | Paper, Purpur, Fabric, NeoForge | Détection, version, Java, config, apply/rollback, doctor. |
-| **Preview** | Folia, Vanilla, Spigot, Quilt, Forge, Mohist, Arclight | Détection + lecture + avertissements ; pas de promesse d'optimisation. |
+| **Certifié** | **Paper, Purpur** | Détection, version, Java, config, apply/rollback, doctor. |
+| **Support de lancement** | Fabric, NeoForge | Détection, version, Java, lancement, `server.properties`, doctor mods **read-only** ; pas d'apply de config moddée. |
+| **Détection** | Folia, Vanilla, Spigot, Quilt, Forge, Mohist, Arclight | Détection + lecture + avertissements ; pas de promesse d'optimisation. |
 | **Lab** | Pumpkin, PicoLimbo | Monitoring, RCON/MSMP, démarrage ; pas de tuning par défaut. |
 
 Paper et Purpur partagent le même adaptateur `PaperFamilyAdapter`. Fabric et NeoForge partagent la détection de mods mais pas les launch scripts. Folia est un cas séparé (threading régional, plugins compatibles). Pumpkin est un cas séparé (pas de JVM, WASM, MSMP).
 
 ### 16.2 Ce que N100 / 8 Go impose
 
-- **Budget** : 8 Go − OS/panel/page cache (1,5–2 Go) → heap Paper **5,5–6 Go** ; modpack **5–5,5 Go**.
+- **Budget** : 8 Go - OS/panel/overhead JVM/page cache → heap Paper **5 Go** (5,5 Go max) ; modpack **4,5-5 Go**. 6 Go n'est pas sûr par défaut.
 - **GC** : G1GC uniquement ; pas de ZGC.
 - **Vue/sim** : 7–8 / 4–5 en survie ; 6–7 / 3–4 en low-ram.
-- **Chunks** : `max-auto-save-chunks-per-tick` 8–12 ; `region-file-compression=lz4`.
+- **Chunks** : `max-auto-save-chunks-per-tick` **8** ; `region-file-compression=lz4`.
 - **Anti-xray** : mode 1 uniquement, ou désactivé.
-- **Threads** : laisser `chunk-system.*-threads = -1` ; ne pas forcer.
+- **Threads** : `worker-threads: 2`, `io-threads: 1` (`-1` = 1 thread I/O, pas auto).
 - **Hibernation** : lazymc ou `pause-when-empty` ; PicoLimbo + Velocity seulement si lobby nécessaire.
 - **Panel** : RSS < 25 Mo, pas de dépendance lourde, SQLite batché, télémétrie adaptative.
 - **CPU** : le single-thread N100 est le facteur limitant ; Folia/Pumpkin ne compensent pas toujours.
@@ -903,7 +934,7 @@ Paper et Purpur partagent le même adaptateur `PaperFamilyAdapter`. Fabric et Ne
 1. **Environnement Linux** : le backend compile sur Linux, pas sur Windows (`std::os::unix`, `UnixStream`, `statvfs`). Développer dans WSL/Podman ou une VM Linux.
 2. **`chipanel-probe`** : `/proc`, cgroup v2, PSI, CPU, disque ; tests avec fixtures.
 3. **Autotune réel** : heap depuis `memory.max`, réserves, presets N100.
-4. **`EngineAdapter`** : trait + Paper/Purpur + Fabric/NeoForge + capability matrix.
+4. **`EngineAdapter`** : trait + Paper/Purpur certifiés + Fabric/NeoForge launch/doctor read-only + capability matrix.
 5. **Rule catalog** : schéma TOML/JSON + règles Paper/Fabric.
 6. **Dry-run/apply/rollback** : config diff, backup, health check.
 
