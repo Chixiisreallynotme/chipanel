@@ -2,7 +2,8 @@
 	import { serverState, fmtNum, barWidth, UNAVAILABLE } from './serverState.js';
 	import { Cpu, HardDrive, Layers } from '$lib/icons.js';
 
-	let srv = $derived(serverState());
+	let { fresh = true } = $props();
+	let srv = $derived(serverState(fresh));
 
 	let formattedRam = $derived.by(() => {
 		if (srv.memoryMb == null && srv.memoryLimitMb == null) return UNAVAILABLE;
@@ -20,7 +21,7 @@
 
 	let feedBadge = $derived.by(() => {
 		if (srv.cpuPercent != null || srv.memoryPercent != null) {
-			return { text: 'Temps réel', cls: 'badge-success' };
+			return { text: 'Dernier relevé', cls: 'badge-success' };
 		}
 		return { text: 'Mesures indisponibles', cls: 'badge-danger' };
 	});

@@ -4,7 +4,6 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { browser } from '$app/environment';
-	import { apiGet } from '$lib/api/client.js';
 	import { auth } from '$lib/stores/auth.svelte.js';
 	import { wsStore } from '$lib/stores/websocket.svelte.js';
 	import {
@@ -151,40 +150,10 @@
 		return typeof value === 'number' ? format(value) : UNAVAILABLE;
 	}
 
-	// Server Power Mode Tracking (live from /api/server/status and WebSocket)
-	let powerMode = $state(/** @type {'on' | 'hibernating' | 'off' | null} */ (null));
-
-	async function fetchPowerMode() {
-		if (!browser || !auth.isAuthenticated) return;
-		try {
-			const res = await apiGet('/api/server/status');
-			if (res?.power_mode) {
-				powerMode = res.power_mode === 'hibernate' ? 'hibernating' : res.power_mode;
-			}
-		} catch {
-			// silently handled fallback
-		}
-	}
-
-	$effect(() => {
-		if (browser && auth.isAuthenticated) {
-			fetchPowerMode();
-		}
-	});
-
-	// Derive power_mode from state or live telemetry
-	let effectivePowerMode = $derived.by(() => {
-		if (powerMode) return powerMode;
-		if (!wsStore.connected) return 'off';
-		if (wsStore.telemetry.containerRunning === true) return 'on';
-		if (wsStore.telemetry.podmanAvailable && wsStore.telemetry.containerRunning === false) return 'hibernating';
-		return 'off';
-	});
-
 	let logoStatus = $derived.by(() => {
-		if (effectivePowerMode === 'on') return 'active';
-		if (effectivePowerMode === 'hibernating' || effectivePowerMode === 'hibernate') return 'hibernating';
-		return 'stopped';
+		if (!wsStore.connected || !wsStore.telemetry.podmanAvailable) return 'unknown';
+		if (wsStore.telemetry.containerRunning === true) return 'active';
+		return 'unknown';
 	});
 
 	// Server Status Helper
@@ -198,32 +167,35 @@
 		}
 
 		if (!wsStore.connected) {
-			return { label: 'Hors ligne', ...danger };
+			return { label: 'Connexion au panneau interrompue', ...danger };
 		}
 
-		if (effectivePowerMode === 'hibernating' || effectivePowerMode === 'hibernate') {
-			return { label: 'En veille lazymc', ...warning };
+		if (!wsStore.telemetry.podmanAvailable) {
+			return { label: 'État du serveur inconnu', ...warning };
 		}
 
 		const { containerRunning, rconAvailable, tps } = wsStore.telemetry;
 
 		if (containerRunning === false) {
-			return { label: 'Arrêté', ...danger };
+			return { label: 'Conteneur non actif', ...warning };
+		}
+		if (containerRunning !== true) {
+			return { label: 'État du serveur inconnu', ...warning };
 		}
 		if (!rconAvailable) {
-			return { label: 'En veille / RCON indisponible', ...warning };
+			return { label: 'Conteneur actif, RCON indisponible', ...warning };
 		}
 		if (tps === null) {
 			// RCON is up but the server has no `tps` command (vanilla) — not an error, not 20.0.
-			return { label: 'En ligne', ...success };
+			return { label: 'RCON disponible', ...success };
 		}
 		if (tps >= 18) {
-			return { label: 'En ligne', ...success };
+			return { label: 'RCON disponible', ...success };
 		}
-		if (tps > 0) {
+		if (tps >= 0) {
 			return { label: `Lenteur (${tps.toFixed(1)} TPS)`, ...warning };
 		}
-		return { label: 'Arrêté', ...danger };
+		return { label: 'TPS indisponible', ...warning };
 	});
 
 	let isLoginPage = $derived(page.url.pathname === '/login');
@@ -256,7 +228,7 @@
 		{/if}
 
 		<!-- Sidebar Navigation Shell -->
-		<aside class="sidebar {sidebarOpen ? 'open' : ''}">
+		<aside id="main-navigation" class="sidebar {sidebarOpen ? 'open' : ''}">
 			<div class="sidebar-header">
 				<div class="brand-logo-container">
 					<ChiPanelLogo status={logoStatus} size={32} />
@@ -264,7 +236,7 @@
 						<span class="brand-title">ChiPanel</span>
 						<span class="online-status-badge tabular-nums">
 							<span class="status-dot {serverStatus.dotClass}"></span>
-							<span>{serverStatus.label}</span>
+							<span>{wsStore.connected && wsStore.telemetry.podmanAvailable ? 'Dernier relevé : ' : ''}{serverStatus.label}</span>
 						</span>
 					</div>
 				</div>
@@ -326,14 +298,14 @@
 			<!-- Header Bar -->
 			<header class="header-bar">
 				<div class="header-left">
-					<button class="btn btn-ghost btn-icon mobile-toggle-btn" onclick={toggleSidebar} aria-label="Open navigation menu">
+					<button class="btn btn-ghost btn-icon mobile-toggle-btn" onclick={toggleSidebar} aria-label="Ouvrir le menu de navigation" aria-expanded={sidebarOpen} aria-controls="main-navigation">
 						<Menu size={20} />
 					</button>
 
 					<!-- Server Status Indicator -->
 					<div class="status-badge badge {serverStatus.textClass} tabular-nums">
 						<span class="status-dot {serverStatus.dotClass}"></span>
-						<span class="status-label">{serverStatus.label}</span>
+						<span class="status-label">{wsStore.connected && wsStore.telemetry.podmanAvailable ? 'Dernier relevé : ' : ''}{serverStatus.label}</span>
 					</div>
 				</div>
 
@@ -354,6 +326,8 @@
 
 					<!-- Quick Telemetry Status Pill -->
 					<div class="quick-status-pill tabular-nums">
+						<span class="pill-hint">Actualité non garantie</span>
+						<span class="pill-divider" aria-hidden="true">|</span>
 						<div class="pill-item" title="Utilisation CPU">
 							<span class="pill-label">CPU:</span>
 							<span class="pill-value">{show(wsStore.telemetry.cpu, (v) => `${v.toFixed(0)}%`)}</span>
@@ -876,12 +850,14 @@
 			bottom: 0;
 			z-index: var(--z-modal);
 			transform: translateX(-100%);
+			visibility: hidden;
 			transition: transform var(--transition-normal);
 			box-shadow: var(--elevation-shadow);
 		}
 
 		.sidebar.open {
 			transform: translateX(0);
+			visibility: visible;
 		}
 
 		.mobile-close-btn {

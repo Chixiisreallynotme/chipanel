@@ -9,7 +9,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "npm run check:tokens && svelte-check --tsconfig ./tsconfig.json",
-    "check:tokens": "node scripts/check-tokens.mjs"
+    "check:tokens": "node scripts/check-tokens.mjs",
+    "test": "node --test --test-concurrency=1"
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "^3.0.0",

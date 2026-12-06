@@ -7,10 +7,11 @@
 	let {
 		/** `null` when /api/server/engine could not read the quadlet — never defaulted. */
 		engineType = null,
-		engineVersion = null
+		engineVersion = null,
+		fresh = true
 	} = $props();
 
-	let srv = $derived(serverState());
+	let srv = $derived(serverState(fresh));
 </script>
 
 <div class="card versions-card">
@@ -34,24 +35,14 @@
 		</div>
 
 		<div class="version-row">
-			<span class="version-label">Port de Jeu (TCP)</span>
-			<span class="version-val code-val tabular-nums">25565</span>
-		</div>
-
-		<div class="version-row">
-			<span class="version-label">Port RCON</span>
-			<span class="version-val code-val tabular-nums">25575</span>
-		</div>
-
-		<div class="version-row">
-			<span class="version-label">Statut du Processus</span>
+				<span class="version-label">Statut du conteneur</span>
 			<span class="version-val flex-align">
 				{#if srv.containerRunning === true}
 					<CheckCircle2 size={14} class="text-green" />
 					<span class="text-green">En cours d'exécution</span>
 				{:else if srv.containerRunning === false}
-					<XCircle size={14} class="text-danger" />
-					<span class="text-danger">Arrêté</span>
+					<XCircle size={14} class="text-muted" />
+					<span class="text-muted">Non actif</span>
 				{:else}
 					<HelpCircle size={14} class="text-muted" />
 					<span class="text-muted">Indisponible</span>
@@ -101,16 +92,6 @@
 		font-weight: var(--font-weight-medium);
 	}
 
-	.code-val {
-		font-family: var(--font-mono);
-		font-size: var(--font-size-xs);
-		background: var(--bg-base);
-		padding: 2px 8px;
-		border-radius: var(--radius-sm);
-		border: 1px solid var(--border-subtle);
-		color: var(--text-primary);
-	}
-
 	.flex-align {
 		display: inline-flex;
 		align-items: center;
@@ -128,6 +109,5 @@
 
 
 	.text-green { color: var(--accent-green-text); }
-	.text-danger { color: var(--danger-text); }
 	.text-muted { color: var(--text-muted); }
 </style>

@@ -1,5 +1,5 @@
 <script>
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { browser } from '$app/environment';
 	import { wsStore } from '$lib/stores/websocket.svelte.js';
 	import { Terminal, Share2, X, Send, CornerDownLeft, Sparkles, Check, ArrowDown } from '$lib/icons.js';
@@ -8,6 +8,10 @@
 
 	let inputEl = $state(/** @type {HTMLInputElement | null} */ (null));
 	let logsContainer = $state(/** @type {HTMLDivElement | null} */ (null));
+	let drawerEl = /** @type {HTMLElement | null} */ (null);
+	let backdropEl = $state(/** @type {HTMLDivElement | null} */ (null));
+	let previousFocus = /** @type {HTMLElement | null} */ (null);
+	let focusTimer = /** @type {ReturnType<typeof setTimeout> | undefined} */ (undefined);
 	let commandInput = $state('');
 	let commandError = $state(false);
 	let activeFilter = $state('ALL'); // 'ALL' | 'INFO' | 'WARN' | 'ERROR' | 'RCON'
@@ -35,22 +39,52 @@
 	let rconLive = $derived(wsStore.connected && wsStore.telemetry.rconAvailable);
 
 	function toggleHud() {
-		open = !open;
-		if (open) {
-			autoScroll = true;
-			setTimeout(() => {
-				inputEl?.focus();
-				scrollToBottom();
-			}, 50);
+		if (!open) {
+			open = true;
 		} else {
-			if (onclose) onclose();
+			closeHud();
 		}
 	}
 
+	function cancelFocusTimer() {
+		clearTimeout(focusTimer);
+		focusTimer = undefined;
+		document.removeEventListener('focusin', cancelFocusTimer);
+	}
+
+	function restoreFocus() {
+		const active = document.activeElement;
+		if ((drawerEl?.contains(active) || active === backdropEl) && previousFocus?.isConnected) {
+			previousFocus.focus();
+		}
+		previousFocus = null;
+	}
+
 	function closeHud() {
+		cancelFocusTimer();
+		restoreFocus();
 		open = false;
 		if (onclose) onclose();
 	}
+
+	$effect.pre(() => {
+		if (open) {
+			previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+			autoScroll = true;
+			cancelFocusTimer();
+			document.addEventListener('focusin', cancelFocusTimer, { once: true });
+			focusTimer = setTimeout(() => {
+				cancelFocusTimer();
+				if (open && document.activeElement === previousFocus) {
+					inputEl?.focus();
+				}
+				scrollToBottom();
+			}, 50);
+		} else {
+			cancelFocusTimer();
+			untrack(restoreFocus);
+		}
+	});
 
 	function scrollToBottom() {
 		if (logsContainer && autoScroll) {
@@ -63,6 +97,36 @@
 		const { scrollTop, scrollHeight, clientHeight } = logsContainer;
 		// Auto-scroll if user is within 40px of bottom
 		autoScroll = scrollHeight - (scrollTop + clientHeight) < 40;
+	}
+
+	// Contract-based (aria-modal / open dialog), not class-based. The HUD and page-level
+	// modals both listen on window without stopping propagation, so one Escape could run
+	// both handlers and close the modal *and* the HUD. Focus decides which surface owns
+	// the key: the HUD only handles Escape when focus lives in its own subtree, otherwise
+	// an open dialog behind keeps it. Hidden or inert copies still in the DOM are ignored.
+	const MODAL_DIALOG_SELECTOR = '[aria-modal="true"], dialog[open], [role="alertdialog"]';
+
+	function isInsideHud(node) {
+		if (!(node instanceof Node)) return false;
+		return !!(drawerEl?.contains(node) || backdropEl?.contains(node));
+	}
+
+	function focusOwnedByHud() {
+		return isInsideHud(document.activeElement);
+	}
+
+	function hasOpenModalDialog() {
+		for (const el of document.querySelectorAll(MODAL_DIALOG_SELECTOR)) {
+			if (!(el instanceof HTMLElement)) continue;
+			// Dialogs rendered inside the HUD are part of the HUD surface, not the modal behind.
+			if (isInsideHud(el)) continue;
+			if (el.closest('[inert]')) continue;
+			const style = getComputedStyle(el);
+			if (style.display === 'none' || style.visibility === 'hidden') continue;
+			if (el.getClientRects().length === 0) continue;
+			return true;
+		}
+		return false;
 	}
 
 	function handleGlobalKeyDown(e) {
@@ -89,7 +153,15 @@
 
 		// When HUD is open:
 		if (e.key === 'Escape') {
+			const hudHasFocus = focusOwnedByHud();
+			const modalOpen = hasOpenModalDialog();
+			// Focus in a dialog behind: that dialog owns Escape, the HUD stays open.
+			if (!hudHasFocus && modalOpen) return;
+
 			e.preventDefault();
+			// The modal behind listens on window too. Since the HUD owns the key here, stop
+			// the event before that handler runs so only the visible surface closes.
+			if (modalOpen) e.stopImmediatePropagation();
 			closeHud();
 			return;
 		}
@@ -198,8 +270,14 @@
 
 	onMount(() => {
 		if (browser) {
-			window.addEventListener('keydown', handleGlobalKeyDown);
-			return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+			// Capture phase: the HUD must see Escape before the modals behind, whose window
+			// listeners are registered later on the bubble phase. Without this, claiming the
+			// key with stopImmediatePropagation would be too late.
+			window.addEventListener('keydown', handleGlobalKeyDown, true);
+			return () => {
+				cancelFocusTimer();
+				window.removeEventListener('keydown', handleGlobalKeyDown, true);
+			};
 		}
 	});
 </script>
@@ -208,8 +286,16 @@
 {#if open}
 	<div
 		class="quake-backdrop"
+		bind:this={backdropEl}
 		onclick={closeHud}
-		onkeydown={(e) => e.key === 'Escape' && closeHud()}
+		onkeydown={(e) => {
+			// Keyboard activation only. Escape is owned by the global handler so the
+			// focus/modal arbitration runs once, through a single path.
+			if (e.key === 'Enter' || e.key === ' ') {
+				e.preventDefault();
+				closeHud();
+			}
+		}}
 		role="button"
 		tabindex="0"
 		aria-label="Fermer le Quake HUD"
@@ -219,8 +305,10 @@
 <!-- Quake Terminal HUD Hardware Drawer -->
 <aside
 	class="quake-hud-drawer {open ? 'open' : ''}"
+	bind:this={drawerEl}
 	aria-label="Console Quake Terminal HUD"
 	aria-hidden={!open}
+	inert={!open}
 >
 	<div class="quake-hardware-shell">
 		<!-- Top Telemetry & Control Bar -->

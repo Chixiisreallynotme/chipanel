@@ -32,15 +32,15 @@ export const UNAVAILABLE = '—';
  *   maxPlayers: number | null
  * }}
  */
-export function serverState() {
+export function serverState(fresh = true) {
 	const t = wsStore.telemetry;
-	const live = wsStore.connected;
+	const live = wsStore.connected && fresh;
 
 	const podmanAvailable = live ? t.podmanAvailable : null;
-	const memoryMb = t.ram;
-	const memoryLimitMb = t.ramMax;
+	const memoryMb = live ? t.ram : null;
+	const memoryLimitMb = live ? t.ramMax : null;
 
-	let memoryPercent = t.ramPercent;
+	let memoryPercent = live ? t.ramPercent : null;
 	if (memoryPercent == null && memoryMb != null && memoryLimitMb) {
 		memoryPercent = (memoryMb / memoryLimitMb) * 100;
 	}
@@ -50,13 +50,13 @@ export function serverState() {
 		podmanAvailable,
 		containerRunning: podmanAvailable === true ? t.containerRunning : null,
 		rconAvailable: live ? t.rconAvailable : null,
-		cpuPercent: t.cpu,
+		cpuPercent: live ? t.cpu : null,
 		memoryMb,
 		memoryLimitMb,
 		memoryPercent,
-		tps: t.tps,
-		onlinePlayers: t.players?.online ?? null,
-		maxPlayers: t.players?.max ?? null
+		tps: live ? t.tps : null,
+		onlinePlayers: live ? t.players?.online ?? null : null,
+		maxPlayers: live ? t.players?.max ?? null : null
 	};
 }
 

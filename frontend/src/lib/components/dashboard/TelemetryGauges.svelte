@@ -4,21 +4,22 @@
 
 	// Every tile below reads this one snapshot, so they cannot contradict each
 	// other the way "Arrêté" + "En ligne" + "Podman : Actif" used to (B1).
-	let srv = $derived(serverState());
+	let { fresh = true } = $props();
+	let srv = $derived(serverState(fresh));
 
 	let status = $derived.by(() => {
 		if (srv.containerRunning === true) {
-			return { text: 'En ligne', valueClass: 'text-green', badgeClass: 'badge-green' };
+			return { text: 'Conteneur en cours', valueClass: 'text-green', badgeClass: 'badge-green' };
 		}
 		if (srv.containerRunning === false) {
-			return { text: 'Hors ligne', valueClass: 'text-danger', badgeClass: 'badge-danger' };
+			return { text: 'Conteneur non actif', valueClass: 'text-muted', badgeClass: 'badge-muted' };
 		}
 		return { text: 'Indisponible', valueClass: 'text-muted', badgeClass: 'badge-muted' };
 	});
 
 	let statusDetail = $derived.by(() => {
 		if (srv.podmanAvailable === false) return 'Podman injoignable — état inconnu';
-		if (srv.containerRunning === false) return 'En attente de démarrage';
+		if (srv.containerRunning === false) return 'Conteneur non actif';
 		if (srv.rconAvailable === true) return 'RCON actif et réactif';
 		if (srv.rconAvailable === false) return 'RCON injoignable';
 		return 'État RCON inconnu';

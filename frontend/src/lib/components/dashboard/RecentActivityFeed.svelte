@@ -22,11 +22,15 @@
 
 <div class="card activity-card">
 	<div class="card-header">
-		<h3 class="card-title">Événements en direct</h3>
+		<h3 class="card-title">Événements reçus</h3>
 		<span class="badge badge-secondary">Console RCON</span>
 	</div>
 
 	<div class="card-body activity-body">
+		<p>Ces événements proviennent du tampon local ; des messages peuvent manquer après une interruption.</p>
+		{#if !wsStore.connected}
+			<p role="status">Liaison interrompue : les événements affichés peuvent être anciens.</p>
+		{/if}
 		{#if recentLogs.length > 0}
 			<div class="activity-feed">
 				{#each recentLogs as log}
@@ -52,8 +56,8 @@
 		{:else}
 			<div class="empty-state">
 				<Inbox size={28} class="empty-icon" />
-				<span class="empty-text">Aucun événement récent</span>
-				<span class="empty-sub">Les flux de la console RCON s'afficheront ici en direct.</span>
+				<span class="empty-text">{wsStore.connected ? 'Aucun événement récent' : 'Événements indisponibles'}</span>
+				<span class="empty-sub">Les événements reçus par cette session s'afficheront ici.</span>
 			</div>
 		{/if}
 	</div>

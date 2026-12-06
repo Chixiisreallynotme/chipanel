@@ -100,6 +100,7 @@ class WebSocketStore {
 		if (!browser) return;
 
 		const tokenChanged = !!token && token !== this.authToken;
+		if (tokenChanged) this.clearSessionData();
 		if (token) this.authToken = token;
 		if (!this.authToken) {
 			this.status = 'unauthenticated';
@@ -132,15 +133,19 @@ class WebSocketStore {
 			this.ws = socket;
 
 			socket.onopen = () => {
+				if (this.ws !== socket) return;
 				this.connected = true;
 				this.status = 'connected';
 				this.reconnectDelay = 1000; // Reset exponential backoff on successful connect
 				this.lastTelemetryUpdate = 0; // Never throttle away the first frame after a reconnect
 			};
 
-			socket.onmessage = (event) => this.handleMessage(event);
+			socket.onmessage = (event) => {
+				if (this.ws === socket) this.handleMessage(event);
+			};
 
 			socket.onclose = () => {
+				if (this.ws !== socket) return;
 				this.connected = false;
 				this.ws = null;
 				// The socket is gone: the last telemetry frame is stale, not live data.
@@ -154,6 +159,7 @@ class WebSocketStore {
 			};
 
 			socket.onerror = (err) => {
+				if (this.ws !== socket) return;
 				// Do NOT tear down here. `disconnect()` detaches `onclose`, which is the only
 				// caller of `scheduleReconnect()` — doing that on the first error killed the
 				// reconnect chain permanently. A `close` event always follows an `error`; let
@@ -309,9 +315,17 @@ class WebSocketStore {
 		this.intentionalClose = true;
 		this.clearReconnectTimer();
 		this.teardownSocket();
-		this.connected = false;
+		this.authToken = null;
+		this.clearSessionData();
 		this.status = 'idle';
+	}
+
+	clearSessionData() {
+		this.connected = false;
 		this.telemetry = emptyTelemetry();
+		this.consoleLogs = [];
+		this.lastPendingExecution = null;
+		this.lastTelemetryUpdate = 0;
 	}
 
 	/**

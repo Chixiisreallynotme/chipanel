@@ -1,19 +1,19 @@
 <script>
-	import { browser } from '$app/environment';
 	import { serverState, UNAVAILABLE } from './serverState.js';
-	import { Copy, Check, Clock, Server, Globe } from '$lib/icons.js';
+	import { Copy, Check, Clock, Server } from '$lib/icons.js';
 
 	let {
-		serverTitle = 'Survie',
-		containerId = `Moteur ${UNAVAILABLE}`,
-		/** Real uptime from /api/server/status; null when Podman is unreachable. */
-		uptimeSeconds = null
+		containerId = null,
+		/** Zero can mean an unavailable start time, not necessarily a stopped container. */
+		uptimeSeconds = null,
+		fresh = true
 	} = $props();
 
 	let copiedTag = $state(false);
-	let copiedIp = $state(false);
+	let copyError = $state('');
+	let copySequence = 0;
 
-	let srv = $derived(serverState());
+	let srv = $derived(serverState(fresh));
 	let playerPct = $derived(
 		srv.onlinePlayers != null && srv.maxPlayers ? (srv.onlinePlayers / srv.maxPlayers) * 100 : 0
 	);
@@ -21,19 +21,11 @@
 	let ledState = $derived.by(() => {
 		if (srv.containerRunning === true) return 'active';
 		if (srv.containerRunning === false) return 'stopped';
-		return 'crash';
-	});
-
-	let hostAddress = $derived.by(() => {
-		if (browser) {
-			return `${window.location.hostname}:25565`;
-		}
-		return '127.0.0.1:25565';
+		return null;
 	});
 
 	let formattedUptime = $derived.by(() => {
-		if (uptimeSeconds == null) return UNAVAILABLE;
-		if (uptimeSeconds <= 0) return 'Arrêté';
+		if (uptimeSeconds == null || uptimeSeconds <= 0) return UNAVAILABLE;
 		const days = Math.floor(uptimeSeconds / 86400);
 		const hrs = Math.floor((uptimeSeconds % 86400) / 3600);
 		const mins = Math.floor((uptimeSeconds % 3600) / 60);
@@ -43,16 +35,18 @@
 		return `${mins}m ${secs}s`;
 	});
 
-	function copyToClipboard(text, type) {
-		if (navigator.clipboard) {
-			navigator.clipboard.writeText(text);
-			if (type === 'tag') {
-				copiedTag = true;
-				setTimeout(() => (copiedTag = false), 2000);
-			} else {
-				copiedIp = true;
-				setTimeout(() => (copiedIp = false), 2000);
-			}
+	async function copyToClipboard(text) {
+		const sequence = ++copySequence;
+		copiedTag = false;
+		copyError = '';
+		try {
+			if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+			await navigator.clipboard.writeText(text);
+			if (sequence !== copySequence) return;
+			copiedTag = true;
+			setTimeout(() => { if (sequence === copySequence) copiedTag = false; }, 2000);
+		} catch {
+			if (sequence === copySequence) copyError = 'Copie impossible. Sélectionnez le texte pour le copier.';
 		}
 	}
 </script>
@@ -63,45 +57,33 @@
 			<div class="hero-left-section">
 				<div class="server-avatar-badge">
 					<Server size={24} />
-					<span
-						class="hero-led telemetry-led telemetry-led-{ledState}"
-						title="État du serveur : {srv.containerRunning ? 'En ligne' : 'Arrêté'}"
-					></span>
+					{#if ledState}
+						<span
+							class="hero-led telemetry-led telemetry-led-{ledState}"
+							title="État du conteneur : {srv.containerRunning ? 'En cours' : 'Non actif'}"
+						></span>
+					{/if}
 				</div>
 				<div class="hero-server-meta">
 					<div class="hero-title-row">
-						<h2 class="hero-server-name">{serverTitle}</h2>
-						<button
-							class="copy-pill-badge"
-							onclick={() => copyToClipboard(containerId, 'tag')}
-							title="Cliquer pour copier le moteur"
-							type="button"
-						>
-							<span>{containerId}</span>
-							{#if copiedTag}
-								<Check size={12} class="text-green" />
-							{:else}
-								<Copy size={12} />
-							{/if}
-						</button>
+						<h2 class="hero-server-name">Serveur</h2>
+						{#if containerId}
+							<button
+								class="copy-pill-badge"
+								onclick={() => copyToClipboard(containerId)}
+								title="Cliquer pour copier le moteur"
+								type="button"
+							>
+								<span>{containerId}</span>
+								{#if copiedTag}
+									<Check size={12} class="text-green" />
+								{:else}
+									<Copy size={12} />
+								{/if}
+							</button>
+						{/if}
 					</div>
-
-					<div class="ip-address-row">
-						<button
-							class="ip-copy-btn"
-							onclick={() => copyToClipboard(hostAddress, 'ip')}
-							title="Cliquer pour copier l'adresse IP"
-							type="button"
-						>
-							<Globe size={14} class="text-muted" />
-							<span>{hostAddress}</span>
-							{#if copiedIp}
-								<Check size={14} class="text-green" />
-							{:else}
-								<Copy size={14} />
-							{/if}
-						</button>
-					</div>
+					{#if copyError}<span role="alert">{copyError}</span>{/if}
 				</div>
 			</div>
 
@@ -114,17 +96,19 @@
 						<span class="val-slash">/</span>
 						{srv.maxPlayers ?? UNAVAILABLE}
 					</div>
-					<div class="hero-progress-track">
-						<div
-							class="hero-progress-fill"
-							style="--pct: {playerPct}; transform: scaleX(calc(var(--pct) / 100));"
-						></div>
-					</div>
+					{#if srv.onlinePlayers != null && srv.maxPlayers != null && srv.maxPlayers > 0}
+						<div class="hero-progress-track">
+							<div
+								class="hero-progress-fill"
+								style="--pct: {playerPct}; transform: scaleX(calc(var(--pct) / 100));"
+							></div>
+						</div>
+					{/if}
 				</div>
 
 				<!-- Real Uptime Metric -->
 				<div class="hero-metric-box">
-					<span class="hero-metric-label">Durée de fonctionnement</span>
+					<span class="hero-metric-label">Durée de fonctionnement (dernier relevé)</span>
 					<div class="hero-metric-val-row tabular-nums">
 						<Clock size={15} class="text-green" />
 						<span class="hero-metric-val">{formattedUptime}</span>
@@ -239,32 +223,6 @@
 		transform: scale(0.97);
 	}
 
-	.ip-copy-btn {
-		background: rgba(255, 255, 255, 0.02);
-		border: 1px solid var(--border-subtle);
-		border-radius: var(--radius-sm);
-		color: var(--text-secondary);
-		font-size: var(--font-size-xs);
-		font-family: var(--font-mono);
-		font-variant-numeric: tabular-nums;
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		cursor: pointer;
-		padding: 3px 8px;
-		transition: transform var(--transition-fast), background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
-	}
-
-	.ip-copy-btn:hover {
-		background: rgba(255, 255, 255, 0.06);
-		border-color: var(--border-focus);
-		color: var(--text-primary);
-	}
-
-	.ip-copy-btn:active {
-		transform: scale(0.97);
-	}
-
 	.hero-right-metrics {
 		display: flex;
 		align-items: center;
@@ -326,7 +284,6 @@
 
 
 	.text-green { color: var(--accent-green-text); }
-	.text-muted { color: var(--text-muted); }
 
 	@media (max-width: 768px) {
 		.hero-banner-content {
